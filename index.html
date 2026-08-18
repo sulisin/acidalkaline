@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>氧化物溶於水酸鹼性辨識遊戲</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    body {
+      background-color: #f4f6f8;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+    }
+    .game-card {
+      background: #ffffff;
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+      width: 100%;
+      max-width: 420px;
+      padding: 24px;
+      text-align: center;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 16px;
+      font-weight: bold;
+      color: #555;
+      margin-bottom: 16px;
+    }
+    .timer-bar-container {
+      width: 100%;
+      height: 10px;
+      background-color: #e0e0e0;
+      border-radius: 5px;
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+    .timer-bar {
+      height: 100%;
+      width: 100%;
+      background-color: #4caf50;
+      transition: width 0.1s linear;
+    }
+    .element-display {
+      font-size: 48px;
+      font-weight: bold;
+      color: #2c3e50;
+      margin: 30px 0;
+      min-height: 70px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .btn-group {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 20px;
+    }
+    .option-btn {
+      flex: 1;
+      padding: 16px 8px;
+      font-size: 18px;
+      font-weight: bold;
+      border-radius: 12px;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+    .option-btn:active {
+      transform: scale(0.95);
+    }
+    .btn-acid {
+      background-color: #e74c3c;
+      color: #ffffff;
+    }
+    .btn-neutral {
+      background-color: #ffffff;
+      color: #333333;
+      border-color: #ccc;
+    }
+    .btn-base {
+      background-color: #3498db;
+      color: #ffffff;
+    }
+    .start-btn, .restart-btn {
+      width: 100%;
+      padding: 14px;
+      font-size: 18px;
+      font-weight: bold;
+      background-color: #2ecc71;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      margin-top: 20px;
+    }
+    .score-summary {
+      font-size: 24px;
+      font-weight: bold;
+      color: #2c3e50;
+      margin: 20px 0;
+    }
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="game-card">
+    <!-- 遊戲開始畫面 -->
+    <div id="start-screen">
+      <h2>氧化物酸鹼性遊戲</h2>
+      <p>根據給定的元素，判斷其氧化物溶於水的酸鹼性！</p>
+      <p>每題 10 秒，越快答對得分越高。</p>
+      <button class="start-btn" onclick="startGame()">開始遊戲</button>
+    </div>
+
+    <!-- 遊戲中畫面 -->
+    <div id="game-screen" class="hidden">
+      <div class="header">
+        <span id="question-count">題目: 1 / 10</span>
+        <span id="score-text">得分: 0</span>
+      </div>
+      
+      <div class="timer-bar-container">
+        <div id="timer-bar" class="timer-bar"></div>
+      </div>
+      
+      <div id="element-text" class="element-display">碳 C</div>
+
+      <div class="btn-group">
+        <button class="option-btn btn-acid" onclick="submitAnswer('酸性')">酸性</button>
+        <button class="option-btn btn-neutral" onclick="submitAnswer('中性')">中性</button>
+        <button class="option-btn btn-base" onclick="submitAnswer('鹼性')">鹼性</button>
+      </div>
+    </div>
+
+    <!-- 結算畫面 -->
+    <div id="end-screen" class="hidden">
+      <h2>遊戲結束</h2>
+      <div class="score-summary" id="final-score">得分: 0 分</div>
+      <button class="restart-btn" onclick="startGame()">再玩一次</button>
+    </div>
+  </div>
+
+  <script>
+    // 固定的 10 道題目列表（無氧化物提示）
+    const rawQuestions = [
+      { element: "碳 C", answer: "酸性" },
+      { element: "硫 S", answer: "酸性" },
+      { element: "鎂 Mg", answer: "鹼性" },
+      { element: "鈉 Na", answer: "鹼性" },
+      { element: "鉀 K", answer: "鹼性" },
+      { element: "鐵 Fe", answer: "中性" },
+      { element: "銅 Cu", answer: "中性" },
+      { element: "鈣 Ca", answer: "鹼性" },
+      { element: "磷 P", answer: "酸性" },
+      { element: "銀 Ag", answer: "中性" }
+    ];
+
+    let questions = [];
+    let currentQuestionIndex = 0;
+    let totalScore = 0;
+    let timer = null;
+    let timeLeft = 10;
+    let audioCtx = null;
+
+    // Web Audio API 音效生成器
+    function playSound(type) {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      if (type === 'correct') {
+        osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+        osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1); // E5
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.3);
+      } else if (type === 'wrong') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+        osc.frequency.setValueAtTime(110, audioCtx.currentTime + 0.15);
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.4);
+      }
+    }
+
+    // 隨機打亂題目順序
+    function shuffleArray(array) {
+      return [...array].sort(() => Math.random() - 0.5);
+    }
+
+    function startGame() {
+      questions = shuffleArray(rawQuestions);
+      currentQuestionIndex = 0;
+      totalScore = 0;
+
+      document.getElementById('start-screen').classList.add('hidden');
+      document.getElementById('end-screen').classList.add('hidden');
+      document.getElementById('game-screen').classList.remove('hidden');
+
+      showQuestion();
+    }
+
+    function showQuestion() {
+      if (currentQuestionIndex >= questions.length) {
+        endGame();
+        return;
+      }
+
+      const q = questions[currentQuestionIndex];
+      document.getElementById('element-text').innerText = q.element;
+      document.getElementById('question-count').innerText = `題目: ${currentQuestionIndex + 1} / ${questions.length}`;
+      document.getElementById('score-text').innerText = `得分: ${totalScore}`;
+
+      startTimer();
+    }
+
+    function startTimer() {
+      clearInterval(timer);
+      timeLeft = 10;
+      updateTimerUI();
+
+      const startTime = Date.now();
+      timer = setInterval(() => {
+        const elapsed = (Date.now() - startTime) / 1000;
+        timeLeft = Math.max(0, 10 - elapsed);
+        updateTimerUI();
+
+        if (timeLeft <= 0) {
+          clearInterval(timer);
+          playSound('wrong');
+          nextQuestion();
+        }
+      }, 50);
+    }
+
+    function updateTimerUI() {
+      const percentage = (timeLeft / 10) * 100;
+      document.getElementById('timer-bar').style.width = percentage + '%';
+    }
+
+    function submitAnswer(userAnswer) {
+      clearInterval(timer);
+      const q = questions[currentQuestionIndex];
+
+      if (userAnswer === q.answer) {
+        // 幾秒答對就獲得幾分（向上取整）
+        const pointsEarned = Math.ceil(timeLeft);
+        totalScore += pointsEarned;
+        playSound('correct');
+      } else {
+        playSound('wrong');
+      }
+
+      nextQuestion();
+    }
+
+    function nextQuestion() {
+      currentQuestionIndex++;
+      setTimeout(showQuestion, 300);
+    }
+
+    function endGame() {
+      document.getElementById('game-screen').classList.add('hidden');
+      document.getElementById('end-screen').classList.remove('hidden');
+      document.getElementById('final-score').innerText = `得分: ${totalScore} / 100 分`;
+    }
+  </script>
+</body>
+</html>
